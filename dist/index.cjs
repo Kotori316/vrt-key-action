@@ -24953,10 +24953,12 @@ async function get(endpoint2, owner, repository, branch) {
     );
     const response = await client.get(url);
     if (!response.message.statusCode || response.message.statusCode < 200 || response.message.statusCode >= 300) {
-      const result = JSON.parse(await response.readBody());
+      const status = response.message.statusCode;
+      const body = await response.readBody();
       return {
         success: false,
-        error: getErrorMessage(result) ?? `${response.message.statusCode} ${response.message.statusMessage}`
+        error: getErrorMessage(tryParseJson(body)) ?? `${status} ${response.message.statusMessage}`,
+        notFound: status === 404
       };
     }
     const data = await response.readBody();
@@ -24967,7 +24969,8 @@ async function get(endpoint2, owner, repository, branch) {
   } catch (_error) {
     return {
       success: false,
-      error: "Unknown error"
+      error: "Unknown error",
+      notFound: false
     };
   }
 }
@@ -24981,11 +24984,12 @@ async function put(endpoint2, owner, repository, branch, token, data) {
       `${endpoint2}/${owner}/${repository}/${branch}`,
       data
     );
-    const result = JSON.parse(await response.readBody());
+    const result = tryParseJson(await response.readBody());
     if (!response.message.statusCode || response.message.statusCode < 200 || response.message.statusCode >= 300) {
       return {
         success: false,
-        error: getErrorMessage(result) ?? `${response.message.statusCode} ${response.message.statusMessage}`
+        error: getErrorMessage(result) ?? `${response.message.statusCode} ${response.message.statusMessage}`,
+        notFound: false
       };
     }
     return {
@@ -24995,8 +24999,16 @@ async function put(endpoint2, owner, repository, branch, token, data) {
   } catch (_error) {
     return {
       success: false,
-      error: "Unknown error"
+      error: "Unknown error",
+      notFound: false
     };
+  }
+}
+function tryParseJson(body) {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return void 0;
   }
 }
 function getErrorMessage(result) {
@@ -25025,6 +25037,7 @@ async function run() {
       );
     }
   }
+  const failOnNotFound = getBooleanInput("fail-on-not-found");
   const endpoint2 = getInput("endpoint");
   debug(`Detected endpoint: ${endpoint2}`);
   if (!endpoint2) {
@@ -25045,12 +25058,23 @@ async function run() {
   const key = await vrtKey_default.get(endpoint2, repo.owner, repo.repo, branch);
   debug(`Got key: ${key.success}`);
   if (!key.success) {
+    if (key.notFound && !failOnNotFound) {
+      warning(`Key not found for ${repo.owner}/${repo.repo}#${branch}`);
+      saveState("successfully-get-key", "true");
+      saveState("branch", branch);
+      setOutput("found", "false");
+      setOutput("key", "");
+      setOutput("actual-key", context2.sha);
+      return;
+    }
     setFailed(key.error);
     saveState("successfully-get-key", "false");
+    setOutput("found", "false");
     return;
   }
   saveState("successfully-get-key", "true");
   saveState("branch", branch);
+  setOutput("found", "true");
   setOutput("key", key.data);
   setOutput("actual-key", context2.sha);
 }

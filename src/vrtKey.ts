@@ -9,6 +9,8 @@ type Success = {
 type AccessError = {
     success: false;
     error: string;
+    /** True when the server responded 404, i.e. no key is stored yet. */
+    notFound: boolean;
 };
 type AccessResult = Success | AccessError;
 
@@ -35,12 +37,14 @@ async function get(
             response.message.statusCode < 200 ||
             response.message.statusCode >= 300
         ) {
-            const result = JSON.parse(await response.readBody());
+            const status = response.message.statusCode;
+            const body = await response.readBody();
             return {
                 success: false,
                 error:
-                    getErrorMessage(result) ??
-                    `${response.message.statusCode} ${response.message.statusMessage}`,
+                    getErrorMessage(tryParseJson(body)) ??
+                    `${status} ${response.message.statusMessage}`,
+                notFound: status === 404,
             };
         }
 
@@ -53,6 +57,7 @@ async function get(
         return {
             success: false,
             error: "Unknown error",
+            notFound: false,
         };
     }
 }
@@ -74,7 +79,7 @@ async function put(
             `${endpoint}/${owner}/${repository}/${branch}`,
             data,
         );
-        const result = JSON.parse(await response.readBody());
+        const result = tryParseJson(await response.readBody());
         if (
             !response.message.statusCode ||
             response.message.statusCode < 200 ||
@@ -85,6 +90,7 @@ async function put(
                 error:
                     getErrorMessage(result) ??
                     `${response.message.statusCode} ${response.message.statusMessage}`,
+                notFound: false,
             };
         }
         return {
@@ -95,7 +101,16 @@ async function put(
         return {
             success: false,
             error: "Unknown error",
+            notFound: false,
         };
+    }
+}
+
+function tryParseJson(body: string): unknown {
+    try {
+        return JSON.parse(body);
+    } catch {
+        return undefined;
     }
 }
 

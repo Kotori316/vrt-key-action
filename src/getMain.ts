@@ -21,6 +21,7 @@ export async function run(): Promise<void> {
             );
         }
     }
+    const failOnNotFound = getBooleanInput("fail-on-not-found");
     const endpoint = getInput("endpoint");
     debug(`Detected endpoint: ${endpoint}`);
     if (!endpoint) {
@@ -43,12 +44,24 @@ export async function run(): Promise<void> {
     const key = await vrtKey.get(endpoint, repo.owner, repo.repo, branch);
     debug(`Got key: ${key.success}`);
     if (!key.success) {
+        if (key.notFound && !failOnNotFound) {
+            // No key is registered yet. Continue without a key so that the post action can register the first one.
+            warning(`Key not found for ${repo.owner}/${repo.repo}#${branch}`);
+            saveState("successfully-get-key", "true");
+            saveState("branch", branch);
+            setOutput("found", "false");
+            setOutput("key", "");
+            setOutput("actual-key", context.sha);
+            return;
+        }
         setFailed(key.error);
         saveState("successfully-get-key", "false");
+        setOutput("found", "false");
         return;
     }
     saveState("successfully-get-key", "true");
     saveState("branch", branch);
+    setOutput("found", "true");
     setOutput("key", key.data);
     setOutput("actual-key", context.sha);
 }

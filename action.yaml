@@ -17,10 +17,16 @@ inputs:
   save-key:
     description: 'If true, post action will save the actual key'
     required: true
+  fail-on-not-found:
+    description: 'If true, the action fails when no key is stored for the branch. If false, it continues with empty `key` and `found` set to false'
+    required: false
+    default: 'true'
 
 outputs:
+  found:
+    description: 'true if the key was found on the server, otherwise false'
   key:
-    description: 'The key for VRT, which successfully finished'
+    description: 'The key for VRT, which successfully finished. Empty when not found'
   actual-key:
     description: 'The key for VRT, which is for current execution'
 
